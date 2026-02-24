@@ -12,10 +12,28 @@ export interface WorkflowStoreStats {
   running: number;
   /** Number of completed sessions */
   completed: number;
+  /** Number of paused sessions */
+  paused: number;
   /** Number of failed sessions */
   failed: number;
   /** Number of cancelled sessions */
   cancelled: number;
+}
+
+export interface CleanUpOptions {
+  maxAge?: number; // Max age in milliseconds
+  maxSessions?: number;
+  statuses?: WorkflowStatus[]; // Only cleanup sessions with these statuses
+}
+
+export interface ListSessionFilters {
+  workflowName?: string;
+  status?: WorkflowStatus;
+}
+
+export interface PaginationOptions {
+  limit?: number;
+  offset?: number;
 }
 
 /**
@@ -49,12 +67,10 @@ export abstract class WorkflowStore {
   /**
    * Lists all sessions, optionally filtered by workflow name or status
    */
-  abstract listSessions(filters?: {
-    workflowName?: string;
-    status?: WorkflowStatus;
-    limit?: number;
-    offset?: number;
-  }): Promise<WorkflowSession[]>;
+  abstract listSessions(
+    filters?: ListSessionFilters,
+    pagination?: PaginationOptions
+  ): Promise<WorkflowSession[]>;
 
   /**
    * Gets statistics about sessions in the store
@@ -64,11 +80,7 @@ export abstract class WorkflowStore {
   /**
    * Cleans up old or completed sessions based on TTL and max sessions limit
    */
-  abstract cleanup(options?: {
-    maxAge?: number; // Max age in milliseconds
-    maxSessions?: number;
-    statuses?: WorkflowStatus[]; // Only cleanup sessions with these statuses
-  }): Promise<number>; // Returns number of cleaned up sessions
+  abstract cleanup(options?: CleanUpOptions): Promise<number>; // Returns number of cleaned up sessions
 
   /**
    * Stores a value in the session's memory
@@ -78,7 +90,7 @@ export abstract class WorkflowStore {
   /**
    * Retrieves a value from the session's memory
    */
-  abstract getMemory(sessionId: string, key: string): Promise<any | undefined>;
+  abstract getMemory(sessionId: string, key: string): Promise<any>;
 
   /**
    * Records a step execution in the session history

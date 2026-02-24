@@ -1,18 +1,22 @@
-import { WorkflowStore, WorkflowStoreStats } from "./WorkflowStore.js";
-import { WorkflowSession, WorkflowStatus } from "./types.js";
+import {
+  type CleanUpOptions,
+  type ListSessionFilters,
+  type PaginationOptions,
+  type WorkflowStoreStats,
+  WorkflowStore,
+} from "./WorkflowStore.js";
+import { type WorkflowSession, WorkflowStatus } from "./types.js";
 
 /**
  * In-memory implementation of WorkflowStore.
  * This is the default store used when no custom store is provided.
- * Good for development and testing, but data is lost on restart.
  */
 export class InMemoryWorkflowStore extends WorkflowStore {
-  private sessions: Map<string, WorkflowSession> = new Map();
+  private readonly sessions: Map<string, WorkflowSession> = new Map();
 
   async createSession(session: WorkflowSession): Promise<WorkflowSession> {
     this.sessions.set(session.sessionId, {
       ...session,
-      // Ensure memory is a Map
       memory: session.memory instanceof Map ? session.memory : new Map(),
       history: [...session.history],
       branchHistory: session.branchHistory ? [...session.branchHistory] : [],
@@ -63,15 +67,12 @@ export class InMemoryWorkflowStore extends WorkflowStore {
     this.sessions.delete(sessionId);
   }
 
-  async listSessions(filters?: {
-    workflowName?: string;
-    status?: WorkflowStatus;
-    limit?: number;
-    offset?: number;
-  }): Promise<WorkflowSession[]> {
+  async listSessions(
+    filters?: ListSessionFilters,
+    pagination?: PaginationOptions
+  ): Promise<WorkflowSession[]> {
     let sessions = Array.from(this.sessions.values());
 
-    // Apply filters
     if (filters?.workflowName) {
       sessions = sessions.filter(
         (s) => s.workflowName === filters.workflowName
@@ -82,9 +83,8 @@ export class InMemoryWorkflowStore extends WorkflowStore {
       sessions = sessions.filter((s) => s.status === filters.status);
     }
 
-    // Apply pagination
-    const offset = filters?.offset || 0;
-    const limit = filters?.limit || sessions.length;
+    const offset = pagination?.offset || 0;
+    const limit = pagination?.limit || sessions.length;
 
     return sessions.slice(offset, offset + limit).map((session) => ({
       ...session,
@@ -105,47 +105,25 @@ export class InMemoryWorkflowStore extends WorkflowStore {
         .length,
       completed: sessions.filter((s) => s.status === WorkflowStatus.COMPLETED)
         .length,
+      paused: sessions.filter((s) => s.status === WorkflowStatus.PAUSED).length,
       failed: sessions.filter((s) => s.status === WorkflowStatus.FAILED).length,
       cancelled: sessions.filter((s) => s.status === WorkflowStatus.CANCELLED)
         .length,
     };
   }
 
-  async cleanup(options?: {
-    maxAge?: number;
-    maxSessions?: number;
-    statuses?: WorkflowStatus[];
-  }): Promise<number> {
-    const now = Date.now();
+  async cleanup(options?: CleanUpOptions): Promise<number> {
     let deletedCount = 0;
 
     // Filter sessions to clean up
     const sessionsToClean: string[] = [];
 
     for (const [sessionId, session] of this.sessions.entries()) {
-      let shouldClean = false;
-
-      // Check age
-      if (options?.maxAge) {
-        const age = now - session.startedAt.getTime();
-        if (age > options.maxAge) {
-          shouldClean = true;
-        }
-      }
-
-      // Check status filter
-      if (options?.statuses && !shouldClean) {
-        if (options.statuses.includes(session.status)) {
-          shouldClean = true;
-        }
-      }
-
-      if (shouldClean) {
+      if (this._shouldCleanSession(session, options)) {
         sessionsToClean.push(sessionId);
       }
     }
 
-    // Delete marked sessions
     for (const sessionId of sessionsToClean) {
       this.sessions.delete(sessionId);
       deletedCount++;
@@ -176,7 +154,7 @@ export class InMemoryWorkflowStore extends WorkflowStore {
     session.memory.set(key, value);
   }
 
-  async getMemory(sessionId: string, key: string): Promise<any | undefined> {
+  async getMemory(sessionId: string, key: string): Promise<any> {
     const session = this.sessions.get(sessionId);
     if (!session) {
       return undefined;
@@ -233,5 +211,22 @@ export class InMemoryWorkflowStore extends WorkflowStore {
   async close(): Promise<void> {
     // No resources to clean up for in-memory store
     this.sessions.clear();
+  }
+
+  private _shouldCleanSession(
+    session: WorkflowSession,
+    options?: CleanUpOptions
+  ) {
+    const now = Date.now();
+
+    if (options?.maxAge && now - session.startedAt.getTime() > options.maxAge) {
+      return true;
+    }
+
+    if (options?.statuses?.includes(session.status)) {
+      return true;
+    }
+
+    return false;
   }
 }

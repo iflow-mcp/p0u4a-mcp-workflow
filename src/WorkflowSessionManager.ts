@@ -1,7 +1,7 @@
 import { WorkflowSession, WorkflowStatus } from "./types.js";
 import { WorkflowStore } from "./WorkflowStore.js";
 import { InMemoryWorkflowStore } from "./InMemoryWorkflowStore.js";
-import { randomUUID } from "crypto";
+import { randomUUID } from "node:crypto";
 
 /**
  * Manages workflow sessions across multiple executions.
@@ -192,6 +192,7 @@ export class WorkflowSessionManager {
         [WorkflowStatus.PENDING]: storeStats.pending,
         [WorkflowStatus.RUNNING]: storeStats.running,
         [WorkflowStatus.COMPLETED]: storeStats.completed,
+        [WorkflowStatus.PAUSED]: storeStats.paused,
         [WorkflowStatus.FAILED]: storeStats.failed,
         [WorkflowStatus.CANCELLED]: storeStats.cancelled,
       },
