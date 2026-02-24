@@ -182,7 +182,7 @@ Activities can suggest multiple next steps, allowing for dynamic workflow paths.
 return {
   success: true,
   data: { some: "data" },
-  toolCallSuggestions: [
+  toolCallHints: [
     {
       toolName: "next_step_A",
       parameters: { a: 1 },
