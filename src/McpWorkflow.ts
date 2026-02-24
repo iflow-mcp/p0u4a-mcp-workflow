@@ -40,55 +40,8 @@ export class McpWorkflow {
     this.config = config;
     this.sessionManager = sessionManager || new WorkflowSessionManager();
 
-    this.validateConfig();
-    this.autoRegisterActivities();
-  }
-
-  /**
-   * Validates the workflow configuration
-   */
-  private validateConfig(): void {
-    if (!this.config.steps || this.config.steps.length === 0) {
-      throw new Error("Workflow must have at least one step");
-    }
-  }
-
-  /**
-   * Logs an informational message to the server console and sends it to the client.
-   */
-  private _logInfo(message: string): void {
-    if (this.server) {
-      this.server.sendLoggingMessage({
-        level: "info",
-        data: message,
-      });
-    }
-    console.info(message);
-  }
-
-  /**
-   * Logs an error message to the server console and sends it to the client.
-   */
-  private _logError(message: string): void {
-    if (this.server) {
-      this.server.sendLoggingMessage({
-        level: "error",
-        data: message,
-      });
-    }
-    console.error(message);
-  }
-
-  /**
-   * Automatically registers all activities from the workflow steps
-   */
-  private autoRegisterActivities(): void {
-    for (const step of this.config.steps) {
-      const activity = step.activity;
-      if (!this.activities.has(activity.name)) {
-        this.activities.set(activity.name, activity);
-      }
-    }
+    this._validateConfig();
+    this._registerActivities();
   }
 
   /**
@@ -222,7 +175,7 @@ export class McpWorkflow {
     });
 
     // Execute the first step with the provided input
-    return this.executeStep(session.sessionId, 0, input);
+    return this._executeStep(session.sessionId, 0, input);
   }
 
   /**
@@ -252,7 +205,7 @@ export class McpWorkflow {
 
     // Check if workflow is complete
     if (nextStepIndex >= this.config.steps.length) {
-      return this.completeWorkflow(sessionId);
+      return this._completeWorkflow(sessionId);
     }
 
     // Retrieve the previous step's output from memory
@@ -264,13 +217,13 @@ export class McpWorkflow {
     }
 
     // Execute the next step with the input from previous step
-    return this.executeStep(sessionId, nextStepIndex, inputForNextStep);
+    return this._executeStep(sessionId, nextStepIndex, inputForNextStep);
   }
 
   /**
    * Builds tool call suggestions from activity result and step configuration
    */
-  private async buildToolCallSuggestions(
+  private async _buildToolCallSuggestions(
     stepIndex: number,
     result: ActivityResult,
     sessionId: string,
@@ -280,7 +233,7 @@ export class McpWorkflow {
     const step = this.config.steps[stepIndex];
     const isLastStep = stepIndex === this.config.steps.length - 1;
     const session = await this.sessionManager.getSession(sessionId);
-    const memory = session?.memory || new Map();
+    const memory = session?.memory || new Map<string, any>();
 
     // First, add suggestions from the activity result itself
     if (result.toolCallHints && result.toolCallHints.length > 0) {
@@ -289,24 +242,15 @@ export class McpWorkflow {
 
     // Then, evaluate branch definitions from step configuration
     if (step.branches && result.data) {
-      for (const branchConfig of step.branches) {
-        if (branchConfig.when(result.data, stepInput, memory)) {
-          const parameters = branchConfig.with
-            ? branchConfig.with(result.data, stepInput, memory)
-            : result.data;
-
-          suggestions.push({
-            toolName: branchConfig.call,
-            parameters: {
-              sessionId,
-              ...parameters,
-            },
-            condition:
-              branchConfig.description || `Branch: ${branchConfig.call}`,
-            priority: 100, // High priority for matched branch patterns
-          });
-        }
-      }
+      suggestions.push(
+        ...this._buildBranchSuggestions(
+          step,
+          result,
+          stepInput,
+          memory,
+          sessionId
+        )
+      );
     }
 
     // Always add the default "continue" option if not the last step
@@ -320,19 +264,49 @@ export class McpWorkflow {
           toolName: `${this.name}_continue`,
           parameters: {},
           condition: "Continue to next step in workflow",
-          priority: 50, // Medium priority for default continuation
+          priority: 3, // Medium priority for default continuation
         });
       }
     }
 
-    // Sort by priority (descending)
-    return suggestions.sort((a, b) => (b.priority || 0) - (a.priority || 0));
+    // Priority sorted ascending
+    return suggestions.sort((a, b) => (a.priority || 3) - (b.priority || 3));
+  }
+
+  private _buildBranchSuggestions(
+    step: WorkflowStep,
+    result: ActivityResult,
+    stepInput: any,
+    memory: Map<string, any>,
+    sessionId: string
+  ): ToolCallHint[] {
+    let branchSuggestions = [];
+
+    for (const branchConfig of step.branches!) {
+      if (branchConfig.when(result.data, stepInput, memory)) {
+        const parameters = branchConfig.with
+          ? branchConfig.with(result.data, stepInput, memory)
+          : result.data;
+
+        branchSuggestions.push({
+          toolName: branchConfig.call,
+          parameters: {
+            sessionId,
+            ...parameters,
+          },
+          condition: branchConfig.description || `Branch: ${branchConfig.call}`,
+          priority: 0, // High priority for matched branch patterns
+        });
+      }
+    }
+
+    return branchSuggestions;
   }
 
   /**
    * Checks if a step should be skipped based on its condition
    */
-  private async shouldSkipStep(
+  private async _shouldSkipStep(
     step: WorkflowStep,
     session: WorkflowSession
   ): Promise<boolean> {
@@ -345,7 +319,7 @@ export class McpWorkflow {
   /**
    * Executes a specific step in the workflow
    */
-  private async executeStep(
+  private async _executeStep(
     sessionId: string,
     stepIndex: number,
     stepInput?: any
@@ -364,19 +338,19 @@ export class McpWorkflow {
       currentStep: stepIndex,
     });
 
-    if (await this.shouldSkipStep(step, session)) {
+    if (await this._shouldSkipStep(step, session)) {
       return this.continue();
     }
 
     const activity = step.activity;
     if (!activity) {
       const error = `Activity not found for step ${stepIndex}`;
-      await this.failWorkflow(sessionId, error);
+      await this._failWorkflow(sessionId, error);
       throw new Error(error);
     }
 
     try {
-      const result = await this.runActivityForStep(
+      const result = await this._runActivityForStep(
         activity,
         session,
         stepIndex,
@@ -384,7 +358,7 @@ export class McpWorkflow {
       );
 
       if (!result.success && !step.optional) {
-        return this.handleFailedStep(
+        return this._handleFailedStep(
           sessionId,
           stepIndex,
           activity.name,
@@ -392,7 +366,7 @@ export class McpWorkflow {
         );
       }
 
-      return this.handleSuccessfulStep(
+      return this._handleSuccessfulStep(
         sessionId,
         stepIndex,
         activity.name,
@@ -402,7 +376,7 @@ export class McpWorkflow {
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
-      return this.handleFailedStep(
+      return this._handleFailedStep(
         sessionId,
         stepIndex,
         activity.name,
@@ -414,7 +388,7 @@ export class McpWorkflow {
   /**
    * Runs the activity for a given step and records the execution
    */
-  private async runActivityForStep(
+  private async _runActivityForStep(
     activity: McpActivityTool,
     session: WorkflowSession,
     stepIndex: number,
@@ -476,7 +450,7 @@ export class McpWorkflow {
   /**
    * Handles the logic for a successfully completed step
    */
-  private async handleSuccessfulStep(
+  private async _handleSuccessfulStep(
     sessionId: string,
     stepIndex: number,
     activityName: string,
@@ -485,10 +459,10 @@ export class McpWorkflow {
   ): Promise<WorkflowToolResponse> {
     const isLastStep = stepIndex === this.config.steps.length - 1;
     if (isLastStep) {
-      return this.completeWorkflow(sessionId);
+      return this._completeWorkflow(sessionId);
     }
 
-    const toolSuggestions = await this.buildToolCallSuggestions(
+    const toolSuggestions = await this._buildToolCallSuggestions(
       stepIndex,
       result,
       sessionId,
@@ -539,13 +513,13 @@ export class McpWorkflow {
   /**
    * Handles the logic for a failed step
    */
-  private async handleFailedStep(
+  private async _handleFailedStep(
     sessionId: string,
     stepIndex: number,
     activityName: string,
     error: string | undefined
   ): Promise<WorkflowToolResponse> {
-    await this.failWorkflow(
+    await this._failWorkflow(
       sessionId,
       error || "Activity failed without error message"
     );
@@ -567,7 +541,7 @@ export class McpWorkflow {
   /**
    * Completes the workflow successfully
    */
-  private async completeWorkflow(
+  private async _completeWorkflow(
     sessionId: string
   ): Promise<WorkflowToolResponse> {
     const session = await this.sessionManager.getSession(sessionId);
@@ -612,23 +586,6 @@ export class McpWorkflow {
       },
       session: finalSession,
     };
-  }
-
-  /**
-   * Fails the workflow
-   */
-  private async failWorkflow(sessionId: string, error: string): Promise<void> {
-    await this.sessionManager.completeSession(
-      sessionId,
-      WorkflowStatus.FAILED,
-      error
-    );
-
-    // Call the onFailure callback if provided
-    await this.config.onFailure?.(new Error(error), sessionId);
-
-    // Call the onComplete callback if provided
-    await this.config.onComplete?.(WorkflowStatus.FAILED, sessionId);
   }
 
   /**
@@ -746,5 +703,69 @@ export class McpWorkflow {
 
     const firstActivity = this.config.steps[0].activity;
     return firstActivity.getInputSchema();
+  }
+
+  /**
+   * Fails the workflow
+   */
+  private async _failWorkflow(sessionId: string, error: string): Promise<void> {
+    await this.sessionManager.completeSession(
+      sessionId,
+      WorkflowStatus.FAILED,
+      error
+    );
+
+    // Call the onFailure callback if provided
+    await this.config.onFailure?.(new Error(error), sessionId);
+
+    // Call the onComplete callback if provided
+    await this.config.onComplete?.(WorkflowStatus.FAILED, sessionId);
+  }
+
+  /**
+   * Validates the workflow configuration
+   */
+  private _validateConfig(): void {
+    if (!this.config.steps || this.config.steps.length === 0) {
+      throw new Error("Workflow must have at least one step");
+    }
+  }
+
+  /**
+   * Logs an informational message to the server console and sends it to the client.
+   */
+  private _logInfo(message: string): void {
+    if (this.server) {
+      this.server.sendLoggingMessage({
+        level: "info",
+        data: message,
+      });
+    }
+    console.info(message);
+  }
+
+  /**
+   * Logs an error message to the server console and sends it to the client.
+   */
+  private _logError(message: string): void {
+    if (this.server) {
+      this.server.sendLoggingMessage({
+        level: "error",
+        data: message,
+      });
+    }
+    console.error(message);
+  }
+
+  /**
+   * Automatically registers all activities from the workflow steps
+   */
+  private _registerActivities(): void {
+    for (const step of this.config.steps) {
+      const activity = step.activity;
+      if (!this.activities.has(activity.name)) {
+        this.activities.set(activity.name, activity);
+      }
+    }
   }
 }
