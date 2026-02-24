@@ -8,7 +8,7 @@ import { ActivityConfig, ActivityContext, ActivityResult } from "./types.js";
  */
 export class McpActivityTool<
   TInputSchema extends ZodRawShape = any,
-  TOutputSchema extends ZodRawShape = any
+  TOutputSchema extends ZodRawShape = any,
 > {
   public readonly name: string;
   public readonly description: string;
@@ -42,16 +42,16 @@ export class McpActivityTool<
     let result: ActivityResult;
 
     try {
-      this.validateInput(context.input);
+      this._validateInput(context.input);
 
-      result = await this.runActivity(context);
+      result = await this._runActivity(context);
 
       // Default success to true if not explicitly set to false
       result.success = result.success !== false;
 
-      this.validateOutput(result.data);
+      this._validateOutput(result.data);
 
-      await this.runPostExecutionCallbacks(result, context);
+      await this._runPostExecutionCallbacks(result, context);
     } catch (error) {
       result = {
         success: false,
@@ -67,54 +67,6 @@ export class McpActivityTool<
       executionTimeMs: Date.now() - startTime,
     };
     return result!;
-  }
-
-  private validateInput(input: any): void {
-    if (this.inputSchema && input) {
-      this.inputSchema.parse(input);
-    }
-  }
-
-  private validateOutput(output: any): void {
-    if (this.outputSchema && output) {
-      this.outputSchema.parse(output);
-    }
-  }
-
-  private async runActivity(context: ActivityContext): Promise<ActivityResult> {
-    if (this.config.timeout) {
-      return this.executeWithTimeout(context, this.config.timeout);
-    }
-    return this.config.callbacks.run(context);
-  }
-
-  private async runPostExecutionCallbacks(
-    result: ActivityResult,
-    context: ActivityContext
-  ): Promise<void> {
-    if (result.success) {
-      await this.config.callbacks.onSuccess?.(result, context);
-    } else {
-      await this.config.callbacks.onFailure?.(result, context);
-    }
-  }
-
-  /**
-   * Executes the activity with a timeout
-   */
-  private async executeWithTimeout(
-    context: ActivityContext,
-    timeoutMs: number
-  ): Promise<ActivityResult> {
-    return Promise.race([
-      this.config.callbacks.run(context),
-      new Promise<ActivityResult>((_, reject) =>
-        setTimeout(
-          () => reject(new Error(`Activity timed out after ${timeoutMs}ms`)),
-          timeoutMs
-        )
-      ),
-    ]);
   }
 
   /**
@@ -202,5 +154,55 @@ export class McpActivityTool<
    */
   getOutputSchema(): TOutputSchema | undefined {
     return this.config.outputSchema;
+  }
+
+  private _validateInput(input: any): void {
+    if (this.inputSchema && input) {
+      this.inputSchema.parse(input);
+    }
+  }
+
+  private _validateOutput(output: any): void {
+    if (this.outputSchema && output) {
+      this.outputSchema.parse(output);
+    }
+  }
+
+  private async _runActivity(
+    context: ActivityContext
+  ): Promise<ActivityResult> {
+    if (this.config.timeout) {
+      return this._executeWithTimeout(context, this.config.timeout);
+    }
+    return this.config.callbacks.run(context);
+  }
+
+  private async _runPostExecutionCallbacks(
+    result: ActivityResult,
+    context: ActivityContext
+  ): Promise<void> {
+    if (result.success) {
+      await this.config.callbacks.onSuccess?.(result, context);
+    } else {
+      await this.config.callbacks.onFailure?.(result, context);
+    }
+  }
+
+  /**
+   * Executes the activity with a timeout
+   */
+  private async _executeWithTimeout(
+    context: ActivityContext,
+    timeoutMs: number
+  ): Promise<ActivityResult> {
+    return Promise.race([
+      this.config.callbacks.run(context),
+      new Promise<ActivityResult>((_, reject) =>
+        setTimeout(
+          () => reject(new Error(`Activity timed out after ${timeoutMs}ms`)),
+          timeoutMs
+        )
+      ),
+    ]);
   }
 }
