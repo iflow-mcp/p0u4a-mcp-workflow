@@ -24,14 +24,14 @@ export interface ActivityContext<TInput = any> {
 /**
  * Suggestion for the next tool to call, enabling workflow branching
  */
-export interface ToolCallSuggestion {
+export interface ToolCallHint {
   /** Name of the tool to call */
   toolName: string;
   /** Parameters to pass to the tool */
   parameters: Record<string, any>;
   /** Human-readable description of when/why to use this branch */
   condition?: string;
-  /** Priority for ranking multiple options (higher = more preferred) */
+  /** Priority for ranking multiple options (lower = more preferred) */
   priority?: number;
   /** Metadata about this suggestion */
   metadata?: Record<string, any>;
@@ -53,7 +53,7 @@ export interface ActivityResult<TOutput = any> {
   /** Additional metadata about the execution */
   metadata?: Record<string, any>;
   /** Suggestions for next tools to call, enabling branching workflows */
-  toolCallSuggestions?: ToolCallSuggestion[];
+  toolCallHints?: ToolCallHint[];
 }
 
 /**
@@ -84,7 +84,7 @@ export interface ActivityCallbacks<TInput = any, TOutput = any> {
  */
 export interface ActivityConfig<
   TInputSchema extends ZodRawShape = any,
-  TOutputSchema extends ZodRawShape = any
+  TOutputSchema extends ZodRawShape = any,
 > {
   /** Zod schema for input validation */
   inputSchema?: TInputSchema;
@@ -203,7 +203,7 @@ export interface WorkflowSession {
     success: boolean;
     error?: string;
     /** Branch options that were available at this step */
-    branchOptions?: ToolCallSuggestion[];
+    branchOptions?: ToolCallHint[];
   }>;
   /** History of branches taken during execution */
   branchHistory?: Array<{
@@ -223,5 +223,5 @@ export interface WorkflowToolResponse {
   /** The current workflow session state */
   session: WorkflowSession;
   /** All available next step options (for branching workflows) */
-  nextInstructions?: ToolCallSuggestion[];
+  nextInstructions?: ToolCallHint[];
 }

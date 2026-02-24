@@ -9,7 +9,7 @@ import {
   ActivityContext,
   WorkflowToolResponse,
   WorkflowSession,
-  ToolCallSuggestion,
+  ToolCallHint,
   ActivityResult,
   WorkflowStep,
 } from "./types.js";
@@ -275,16 +275,16 @@ export class McpWorkflow {
     result: ActivityResult,
     sessionId: string,
     stepInput: any
-  ): Promise<ToolCallSuggestion[]> {
-    const suggestions: ToolCallSuggestion[] = [];
+  ): Promise<ToolCallHint[]> {
+    const suggestions: ToolCallHint[] = [];
     const step = this.config.steps[stepIndex];
     const isLastStep = stepIndex === this.config.steps.length - 1;
     const session = await this.sessionManager.getSession(sessionId);
     const memory = session?.memory || new Map();
 
     // First, add suggestions from the activity result itself
-    if (result.toolCallSuggestions && result.toolCallSuggestions.length > 0) {
-      suggestions.push(...result.toolCallSuggestions);
+    if (result.toolCallHints && result.toolCallHints.length > 0) {
+      suggestions.push(...result.toolCallHints);
     }
 
     // Then, evaluate branch definitions from step configuration
