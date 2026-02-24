@@ -47,7 +47,7 @@ describe("Cancel Workflow", () => {
     const { session } = await workflow.start();
     const sessionId = session.sessionId;
 
-    const cancelResponse = await workflow.cancel(sessionId);
+    await workflow.cancel(sessionId);
 
     const updatedSession = await sessionManager.getSession(sessionId);
 

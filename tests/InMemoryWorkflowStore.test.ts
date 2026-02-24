@@ -1,4 +1,4 @@
-import { vi, describe, expect, test, beforeEach } from "vitest";
+import { describe, expect, test, beforeEach } from "vitest";
 import { InMemoryWorkflowStore } from "../src/InMemoryWorkflowStore";
 import { WorkflowSession, WorkflowStatus } from "../src/types";
 
