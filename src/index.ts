@@ -12,11 +12,12 @@ export type {
   ActivityCallbacks,
   ActivityConfig,
   WorkflowConfig,
-  WorkflowStep,
   WorkflowSession,
   WorkflowToolResponse,
   ToolCallHint,
   BranchConfig,
+  InferActivityInput,
+  InferActivityOutput,
 } from "./types.js";
 
 export { WorkflowStatus } from "./types.js";

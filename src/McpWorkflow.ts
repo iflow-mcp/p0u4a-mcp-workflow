@@ -13,6 +13,9 @@ import {
   ActivityResult,
   WorkflowStep,
   ToolCallPriority,
+  BranchConfig,
+  InferActivityInput,
+  InferActivityOutput,
 } from "./types.js";
 
 /**
@@ -20,10 +23,11 @@ import {
  * The workflow automatically registers itself as MCP tools when attached to a server,
  * coordinating the execution of multiple activity steps and managing state across tool calls.
  */
-export class McpWorkflow {
+export class McpWorkflow<TPrevOutput = any> {
   public readonly name: string;
   public readonly description: string;
   private readonly config: WorkflowConfig;
+  private readonly _steps: WorkflowStep[] = [];
   private readonly activities: Map<string, McpActivityTool> = new Map();
   private readonly sessionManager: WorkflowSessionManager;
   private registered: boolean = false;
@@ -33,16 +37,33 @@ export class McpWorkflow {
   constructor(
     name: string,
     description: string,
-    config: WorkflowConfig,
-    sessionManager?: WorkflowSessionManager
+    sessionManager?: WorkflowSessionManager,
+    config?: WorkflowConfig
   ) {
     this.name = name;
     this.description = description;
-    this.config = config;
-    this.sessionManager = sessionManager || new WorkflowSessionManager();
+    this.sessionManager = sessionManager ?? new WorkflowSessionManager();
+    this.config = config ?? {};
+  }
 
-    this._validateConfig();
-    this._registerActivities();
+  /**
+   * Adds a step to the workflow with full type inference.
+   * The `data` parameter in `inputMapper` is typed as the previous step's output.
+   */
+  step<TActivity extends McpActivityTool<any, any>>(
+    activity: TActivity,
+    options?: {
+      optional?: boolean;
+      condition?: (memory: Map<string, any>) => boolean | Promise<boolean>;
+      branches?: BranchConfig[];
+      inputMapper?: (
+        data: TPrevOutput,
+        memory: Map<string, any>
+      ) => InferActivityInput<TActivity>;
+    }
+  ): McpWorkflow<InferActivityOutput<TActivity>> {
+    this._steps.push({ activity, ...options } as WorkflowStep<any>);
+    return this as unknown as McpWorkflow<InferActivityOutput<TActivity>>;
   }
 
   /**
@@ -71,6 +92,8 @@ export class McpWorkflow {
       );
     }
 
+    this._validateConfig();
+    this._registerActivities();
     this.registered = true;
     this.server = server;
 
@@ -154,10 +177,11 @@ export class McpWorkflow {
    * Starts a new workflow execution
    */
   async start(input?: any): Promise<WorkflowToolResponse> {
+    this._validateConfig();
     // Create a new session
     const session = await this.sessionManager.createSession(
       this.name,
-      this.config.steps.length
+      this._steps.length
     );
     this.lastSessionId = session.sessionId;
 
@@ -205,14 +229,14 @@ export class McpWorkflow {
     const nextStepIndex = session.currentStep + 1;
 
     // Check if workflow is complete
-    if (nextStepIndex >= this.config.steps.length) {
+    if (nextStepIndex >= this._steps.length) {
       return this._completeWorkflow(sessionId);
     }
 
     // Retrieve the previous step's output from memory
     let inputForNextStep = undefined;
     if (session.currentStep >= 0) {
-      const previousStep = this.config.steps[session.currentStep];
+      const previousStep = this._steps[session.currentStep];
       const previousActivityName = previousStep.activity.name;
       inputForNextStep = session.memory.get(previousActivityName);
     }
@@ -231,8 +255,8 @@ export class McpWorkflow {
     stepInput: any
   ): Promise<ToolCallHint[]> {
     const suggestions: ToolCallHint[] = [];
-    const step = this.config.steps[stepIndex];
-    const isLastStep = stepIndex === this.config.steps.length - 1;
+    const step = this._steps[stepIndex];
+    const isLastStep = stepIndex === this._steps.length - 1;
     const session = await this.sessionManager.getSession(sessionId);
     const memory = session?.memory || new Map<string, any>();
 
@@ -334,7 +358,7 @@ export class McpWorkflow {
       throw new Error(`Workflow session ${sessionId} not found`);
     }
 
-    const step = this.config.steps[stepIndex];
+    const step = this._steps[stepIndex];
     if (!step) {
       throw new Error(`Step ${stepIndex} not found in workflow`);
     }
@@ -399,7 +423,7 @@ export class McpWorkflow {
     stepIndex: number,
     stepInput: any
   ): Promise<ActivityResult> {
-    const step = this.config.steps[stepIndex];
+    const step = this._steps[stepIndex];
 
     // Apply inputMapper to transform the input if defined
     // Otherwise pass the input as-is (expecting schemas to match)
@@ -414,7 +438,7 @@ export class McpWorkflow {
       metadata: {
         workflowName: this.name,
         currentStep: stepIndex,
-        totalSteps: this.config.steps.length,
+        totalSteps: this._steps.length,
         startedAt: session.startedAt,
       },
     };
@@ -462,7 +486,7 @@ export class McpWorkflow {
     result: ActivityResult,
     stepInput: any
   ): Promise<WorkflowToolResponse> {
-    const isLastStep = stepIndex === this.config.steps.length - 1;
+    const isLastStep = stepIndex === this._steps.length - 1;
     if (isLastStep) {
       return this._completeWorkflow(sessionId);
     }
@@ -474,7 +498,7 @@ export class McpWorkflow {
       stepInput
     );
 
-    const nextStep = this.config.steps[stepIndex + 1];
+    const nextStep = this._steps[stepIndex + 1];
     const updatedSession = (await this.sessionManager.getSession(sessionId))!;
     const primarySuggestion = toolSuggestions[0];
 
@@ -492,7 +516,7 @@ export class McpWorkflow {
               },
               progress: {
                 current: stepIndex + 1,
-                total: this.config.steps.length,
+                total: this._steps.length,
               },
               branchOptions:
                 toolSuggestions.length > 1 ? toolSuggestions : undefined,
@@ -702,11 +726,11 @@ export class McpWorkflow {
    * Automatically uses the first activity's input schema
    */
   getStartInputSchema(): ZodRawShape {
-    if (this.config.steps.length === 0) {
+    if (this._steps.length === 0) {
       return {};
     }
 
-    const firstActivity = this.config.steps[0].activity;
+    const firstActivity = this._steps[0].activity;
     return firstActivity.getInputSchema();
   }
 
@@ -731,7 +755,7 @@ export class McpWorkflow {
    * Validates the workflow configuration
    */
   private _validateConfig(): void {
-    if (!this.config.steps || this.config.steps.length === 0) {
+    if (!this._steps || this._steps.length === 0) {
       throw new Error("Workflow must have at least one step");
     }
   }
@@ -766,7 +790,7 @@ export class McpWorkflow {
    * Automatically registers all activities from the workflow steps
    */
   private _registerActivities(): void {
-    for (const step of this.config.steps) {
+    for (const step of this._steps) {
       const activity = step.activity;
       if (!this.activities.has(activity.name)) {
         this.activities.set(activity.name, activity);

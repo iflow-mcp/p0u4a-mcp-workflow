@@ -3,6 +3,22 @@ import { z, ZodRawShape } from "zod";
 import type { McpActivityTool } from "./McpActivityTool.js";
 
 /**
+ * Extracts the input type from an McpActivityTool's input schema
+ */
+export type InferActivityInput<T extends McpActivityTool<any, any>> =
+  T extends McpActivityTool<infer TIn, any>
+    ? z.objectOutputType<TIn, z.ZodTypeAny>
+    : never;
+
+/**
+ * Extracts the output type from an McpActivityTool's output schema
+ */
+export type InferActivityOutput<T extends McpActivityTool<any, any>> =
+  T extends McpActivityTool<any, infer TOut>
+    ? z.objectOutputType<TOut, z.ZodTypeAny>
+    : never;
+
+/**
  * The execution context passed to activity callbacks
  */
 export interface ActivityContext<TInput = any> {
@@ -142,11 +158,13 @@ export interface BranchConfig {
 }
 
 /**
- * A step in a workflow execution
+ * A step in a workflow execution.
  */
-export interface WorkflowStep {
+export interface WorkflowStep<
+  TActivity extends McpActivityTool<any, any> = McpActivityTool<any, any>,
+> {
   /** The activity tool to execute */
-  activity: McpActivityTool;
+  activity: TActivity;
   /** Whether this step is optional */
   optional?: boolean;
   /** Condition to determine if this step should run */
@@ -154,15 +172,16 @@ export interface WorkflowStep {
   /** Branch definitions based on activity result patterns */
   branches?: BranchConfig[];
   /** Optional function to map input data for the activity */
-  inputMapper?: (data: any, memory: Map<string, any>) => any;
+  inputMapper?: (
+    data: any,
+    memory: Map<string, any>
+  ) => InferActivityInput<TActivity>;
 }
 
 /**
  * Configuration for a workflow
  */
 export interface WorkflowConfig {
-  /** The steps to execute in order */
-  steps: WorkflowStep[];
   /** Maximum time for the entire workflow in milliseconds */
   timeout?: number;
   /** Called when the workflow completes successfully */
