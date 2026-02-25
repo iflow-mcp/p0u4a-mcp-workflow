@@ -16,10 +16,11 @@ npm i @p0u4a/mcp-workflow
 - **Validation**: Built-in input/output validation using Zod schemas
 - **Error Handling**: Robust error handling with retry logic and optional steps
 - **Conditional Execution**: Skip steps based on runtime conditions
-- **Branching Workflows**: Activities can suggest multiple next steps, allowing for dynamic workflow paths.
-- **Pause and Resume**: Workflows can be paused and resumed at any step.
-- **Cancel**: Workflows can be cancelled at any point, stopping further execution.
-- **Persistent Storage**: Pluggable storage layer for session persistence (default is in-memory).
+- **Branching Workflows**: Activities can suggest multiple next steps, allowing for dynamic workflow paths
+- **Pause and Resume**: Workflows can be paused and resumed at any step
+- **Cancel**: Workflows can be cancelled at any point, stopping further execution
+- **Persistent Storage**: Pluggable storage layer for session persistence (default is in-memory)
+- **Typesafety**: Activities and workflows are strongly typed
 - **MCP Integration**: Seamlessly register workflows as MCP tools
 
 ## Architecture
@@ -98,7 +99,7 @@ The `mcp-workflow` library provides a structured way to define and execute compl
 Activity tools are individual units of work that can be executed independently or as part of a workflow.
 
 ```typescript
-import { McpActivityTool } from "mcp-workflow";
+import { McpActivityTool } from "@p0u4a/mcp-workflow";
 import { z } from "zod";
 
 const addActivity = new McpActivityTool("add", "Adds two numbers together", {
@@ -132,29 +133,25 @@ const addActivity = new McpActivityTool("add", "Adds two numbers together", {
 Workflows orchestrate multiple activities in sequence, managing state between steps.
 
 ```typescript
-import { McpWorkflow } from "mcp-workflow";
+import { McpWorkflow } from "@p0u4a/mcp-workflow";
 
 const calculatorWorkflow = new McpWorkflow(
   "calculator",
   "A workflow that performs calculations",
   {
-    steps: [
-      {
-        activity: addActivity,
-      },
-      {
-        activity: multiplyActivity, // Assuming multiplyActivity is defined
-        inputMapper: (data, memory) => ({
-          a: memory.get("add")?.result, // Use output from 'add' activity
-          b: 2,
-        }),
-      },
-    ],
     onSuccess: async (memory, sessionId) => {
-      console.log("Workflow completed!", Object.fromEntries(memory));
+      console.error("Workflow completed!", Object.fromEntries(memory));
     },
   }
-);
+)
+  .step(addActivity)
+  .step(multiplyActivity, {
+    // `data` is typed as the output of addActivity!
+    inputMapper: (data, memory) => ({
+      a: data.result,
+      b: 2,
+    }),
+  });
 ```
 
 ### 3. Register with MCP Server
@@ -206,7 +203,7 @@ import {
   WorkflowStore,
   WorkflowSessionManager,
   McpWorkflow,
-} from "mcp-workflow";
+} from "@p0u4a/mcp-workflow";
 
 // 1. Implement your custom store
 class MyCustomStore extends WorkflowStore {
@@ -218,7 +215,8 @@ const myStore = new MyCustomStore();
 const sessionManager = new WorkflowSessionManager({ store: myStore });
 
 // 3. Use the session manager in your workflow
-const workflow = new McpWorkflow("my-workflow", "...", {}, sessionManager);
+const workflow = new McpWorkflow("my-workflow", "...", {}, sessionManager)
+  .step(someActivity);
 ```
 
 ## API Reference
@@ -238,4 +236,4 @@ See the [examples](./examples) directory for complete working examples.
 
 ## Contributing
 
-Contributions are welcome! Please open an issue or pull request on GitHub.
+Contributions are welcome! Please first open an issue describing the bug or feature request.
