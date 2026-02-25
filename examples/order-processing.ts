@@ -9,7 +9,11 @@
  *   3. create_shipment   — books a carrier and returns a tracking number
  */
 
-import { McpActivityTool, McpWorkflow } from "@p0u4a/mcp-workflow";
+import {
+  McpActivityTool,
+  McpWorkflow,
+  WorkflowSessionManager,
+} from "@p0u4a/mcp-workflow";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -217,6 +221,7 @@ const createShipment = new McpActivityTool(
 const orderWorkflow = new McpWorkflow(
   "order",
   "Processes an e-commerce order: validates stock, charges payment, and books shipment",
+  new WorkflowSessionManager(),
   {
     onSuccess: (memory) => {
       const shipment = memory.get("create_shipment");
