@@ -12,9 +12,9 @@ export class McpActivityTool<
 > {
   public readonly name: string;
   public readonly description: string;
-  private readonly config: ActivityConfig<TInputSchema, TOutputSchema>;
-  private readonly inputSchema?: z.ZodObject<TInputSchema>;
-  private readonly outputSchema?: z.ZodObject<TOutputSchema>;
+  private readonly _config: ActivityConfig<TInputSchema, TOutputSchema>;
+  private readonly _inputSchema?: z.ZodObject<TInputSchema>;
+  private readonly _outputSchema?: z.ZodObject<TOutputSchema>;
 
   constructor(
     name: string,
@@ -23,14 +23,14 @@ export class McpActivityTool<
   ) {
     this.name = name;
     this.description = description;
-    this.config = config;
+    this._config = config;
 
     // Convert raw schemas to Zod objects
     if (config.inputSchema) {
-      this.inputSchema = z.object(config.inputSchema);
+      this._inputSchema = z.object(config.inputSchema);
     }
     if (config.outputSchema) {
-      this.outputSchema = z.object(config.outputSchema);
+      this._outputSchema = z.object(config.outputSchema);
     }
   }
 
@@ -57,9 +57,9 @@ export class McpActivityTool<
         success: false,
         error: error instanceof Error ? error.message : String(error),
       };
-      await this.config.callbacks.onFailure?.(result, context);
+      await this._config.callbacks.onFailure?.(result, context);
     } finally {
-      await this.config.callbacks.onComplete?.(result!, context);
+      await this._config.callbacks.onComplete?.(result!, context);
     }
 
     result!.metadata = {
@@ -73,7 +73,7 @@ export class McpActivityTool<
    * Executes the activity with retry logic
    */
   async executeWithRetry(context: ActivityContext): Promise<ActivityResult> {
-    const retryConfig = this.config.retry;
+    const retryConfig = this._config.retry;
     if (!retryConfig) {
       return this.execute(context);
     }
@@ -146,35 +146,35 @@ export class McpActivityTool<
    * Gets the input schema for MCP tool registration
    */
   getInputSchema(): TInputSchema | undefined {
-    return this.config.inputSchema;
+    return this._config.inputSchema;
   }
 
   /**
    * Gets the output schema for MCP tool registration
    */
   getOutputSchema(): TOutputSchema | undefined {
-    return this.config.outputSchema;
+    return this._config.outputSchema;
   }
 
   private _validateInput(input: any): void {
-    if (this.inputSchema && input) {
-      this.inputSchema.parse(input);
+    if (this._inputSchema && input) {
+      this._inputSchema.parse(input);
     }
   }
 
   private _validateOutput(output: any): void {
-    if (this.outputSchema && output) {
-      this.outputSchema.parse(output);
+    if (this._outputSchema && output) {
+      this._outputSchema.parse(output);
     }
   }
 
   private async _runActivity(
     context: ActivityContext
   ): Promise<ActivityResult> {
-    if (this.config.timeout) {
-      return this._executeWithTimeout(context, this.config.timeout);
+    if (this._config.timeout) {
+      return this._executeWithTimeout(context, this._config.timeout);
     }
-    return this.config.callbacks.run(context);
+    return this._config.callbacks.run(context);
   }
 
   private async _runPostExecutionCallbacks(
@@ -182,9 +182,9 @@ export class McpActivityTool<
     context: ActivityContext
   ): Promise<void> {
     if (result.success) {
-      await this.config.callbacks.onSuccess?.(result, context);
+      await this._config.callbacks.onSuccess?.(result, context);
     } else {
-      await this.config.callbacks.onFailure?.(result, context);
+      await this._config.callbacks.onFailure?.(result, context);
     }
   }
 
@@ -196,7 +196,7 @@ export class McpActivityTool<
     timeoutMs: number
   ): Promise<ActivityResult> {
     return Promise.race([
-      this.config.callbacks.run(context),
+      this._config.callbacks.run(context),
       new Promise<ActivityResult>((_, reject) =>
         setTimeout(
           () => reject(new Error(`Activity timed out after ${timeoutMs}ms`)),

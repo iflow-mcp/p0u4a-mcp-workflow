@@ -26,13 +26,13 @@ import {
 export class McpWorkflow<TPrevOutput = any> {
   public readonly name: string;
   public readonly description: string;
-  private readonly config: WorkflowConfig;
+  private readonly _config: WorkflowConfig;
   private readonly _steps: WorkflowStep[] = [];
-  private readonly activities: Map<string, McpActivityTool> = new Map();
-  private readonly sessionManager: WorkflowSessionManager;
-  private registered: boolean = false;
-  private server: McpServer | null = null;
-  private lastSessionId: string | null = null;
+  private readonly _activities: Map<string, McpActivityTool> = new Map();
+  private readonly _sessionManager: WorkflowSessionManager;
+  private _registered: boolean = false;
+  private _server: McpServer | null = null;
+  private _lastSessionId: string | null = null;
 
   constructor(
     name: string,
@@ -42,8 +42,8 @@ export class McpWorkflow<TPrevOutput = any> {
   ) {
     this.name = name;
     this.description = description;
-    this.sessionManager = sessionManager ?? new WorkflowSessionManager();
-    this.config = config ?? {};
+    this._sessionManager = sessionManager ?? new WorkflowSessionManager();
+    this._config = config ?? {};
   }
 
   /**
@@ -86,7 +86,7 @@ export class McpWorkflow<TPrevOutput = any> {
       registerActivities?: boolean;
     }
   ): void {
-    if (this.registered) {
+    if (this._registered) {
       throw new Error(
         `Workflow "${this.name}" is already registered with a server`
       );
@@ -94,8 +94,8 @@ export class McpWorkflow<TPrevOutput = any> {
 
     this._validateConfig();
     this._registerActivities();
-    this.registered = true;
-    this.server = server;
+    this._registered = true;
+    this._server = server;
 
     // Register the start tool
     const startToolName = `${this.name}_start`;
@@ -151,7 +151,7 @@ export class McpWorkflow<TPrevOutput = any> {
 
     // Optionally register individual activities as standalone tools
     if (options?.registerActivities) {
-      for (const activity of this.activities.values()) {
+      for (const activity of this._activities.values()) {
         server.registerTool(
           activity.name,
           {
@@ -170,7 +170,7 @@ export class McpWorkflow<TPrevOutput = any> {
    * Checks if this workflow has been attached to an MCP server
    */
   isRegistered(): boolean {
-    return this.registered;
+    return this._registered;
   }
 
   /**
@@ -179,15 +179,15 @@ export class McpWorkflow<TPrevOutput = any> {
   async start(input?: any): Promise<WorkflowToolResponse> {
     this._validateConfig();
     // Create a new session
-    const session = await this.sessionManager.createSession(
+    const session = await this._sessionManager.createSession(
       this.name,
       this._steps.length
     );
-    this.lastSessionId = session.sessionId;
+    this._lastSessionId = session.sessionId;
 
     // Store initial input if provided
     if (input) {
-      await this.sessionManager.setMemory(
+      await this._sessionManager.setMemory(
         session.sessionId,
         "__workflow_input__",
         input
@@ -195,7 +195,7 @@ export class McpWorkflow<TPrevOutput = any> {
     }
 
     // Update status to running
-    await this.sessionManager.updateSession(session.sessionId, {
+    await this._sessionManager.updateSession(session.sessionId, {
       status: WorkflowStatus.RUNNING,
     });
 
@@ -207,18 +207,18 @@ export class McpWorkflow<TPrevOutput = any> {
    * Continues a workflow execution from a specific session
    */
   async continue(): Promise<WorkflowToolResponse> {
-    const sessionId = this.lastSessionId;
+    const sessionId = this._lastSessionId;
     if (!sessionId) {
       throw new Error("No active workflow session to continue.");
     }
 
-    const session = await this.sessionManager.getSession(sessionId);
+    const session = await this._sessionManager.getSession(sessionId);
     if (!session) {
       throw new Error(`Workflow session ${sessionId} not found`);
     }
 
     if (session.status === WorkflowStatus.PAUSED) {
-      await this.sessionManager.updateSession(sessionId, {
+      await this._sessionManager.updateSession(sessionId, {
         status: WorkflowStatus.RUNNING,
       });
     } else if (session.status !== WorkflowStatus.RUNNING) {
@@ -257,7 +257,7 @@ export class McpWorkflow<TPrevOutput = any> {
     const suggestions: ToolCallHint[] = [];
     const step = this._steps[stepIndex];
     const isLastStep = stepIndex === this._steps.length - 1;
-    const session = await this.sessionManager.getSession(sessionId);
+    const session = await this._sessionManager.getSession(sessionId);
     const memory = session?.memory || new Map<string, any>();
 
     // First, add suggestions from the activity result itself
@@ -353,7 +353,7 @@ export class McpWorkflow<TPrevOutput = any> {
     stepIndex: number,
     stepInput?: any
   ): Promise<WorkflowToolResponse> {
-    const session = await this.sessionManager.getSession(sessionId);
+    const session = await this._sessionManager.getSession(sessionId);
     if (!session) {
       throw new Error(`Workflow session ${sessionId} not found`);
     }
@@ -363,7 +363,7 @@ export class McpWorkflow<TPrevOutput = any> {
       throw new Error(`Step ${stepIndex} not found in workflow`);
     }
 
-    await this.sessionManager.updateSession(sessionId, {
+    await this._sessionManager.updateSession(sessionId, {
       currentStep: stepIndex,
     });
 
@@ -451,7 +451,7 @@ export class McpWorkflow<TPrevOutput = any> {
       const duration = Date.now() - startTime;
       this._logInfo(`[${activity.name}] completed in ${duration}ms`);
 
-      await this.sessionManager.recordStepExecution(
+      await this._sessionManager.recordStepExecution(
         session.sessionId,
         stepIndex,
         activity.name,
@@ -461,7 +461,7 @@ export class McpWorkflow<TPrevOutput = any> {
         result.error
       );
 
-      await this.sessionManager.setMemory(
+      await this._sessionManager.setMemory(
         session.sessionId,
         activity.name,
         result.data
@@ -499,7 +499,7 @@ export class McpWorkflow<TPrevOutput = any> {
     );
 
     const nextStep = this._steps[stepIndex + 1];
-    const updatedSession = (await this.sessionManager.getSession(sessionId))!;
+    const updatedSession = (await this._sessionManager.getSession(sessionId))!;
     const primarySuggestion = toolSuggestions[0];
 
     return {
@@ -563,7 +563,7 @@ export class McpWorkflow<TPrevOutput = any> {
         ],
         isError: true,
       },
-      session: (await this.sessionManager.getSession(sessionId))!,
+      session: (await this._sessionManager.getSession(sessionId))!,
     };
   }
 
@@ -573,23 +573,23 @@ export class McpWorkflow<TPrevOutput = any> {
   private async _completeWorkflow(
     sessionId: string
   ): Promise<WorkflowToolResponse> {
-    const session = await this.sessionManager.getSession(sessionId);
+    const session = await this._sessionManager.getSession(sessionId);
     if (!session) {
       throw new Error(`Workflow session ${sessionId} not found`);
     }
 
-    await this.sessionManager.completeSession(
+    await this._sessionManager.completeSession(
       sessionId,
       WorkflowStatus.COMPLETED
     );
 
     // Call the onSuccess callback if provided
-    await this.config.onSuccess?.(session.memory, sessionId);
+    await this._config.onSuccess?.(session.memory, sessionId);
 
     // Call the onComplete callback if provided
-    await this.config.onComplete?.(WorkflowStatus.COMPLETED, sessionId);
+    await this._config.onComplete?.(WorkflowStatus.COMPLETED, sessionId);
 
-    const finalSession = (await this.sessionManager.getSession(sessionId))!;
+    const finalSession = (await this._sessionManager.getSession(sessionId))!;
 
     // Convert memory Map to plain object for serialization
     const memoryObject = Object.fromEntries(finalSession.memory);
@@ -621,30 +621,30 @@ export class McpWorkflow<TPrevOutput = any> {
    * Cancels a workflow execution
    */
   async cancel(sessionId: string): Promise<void> {
-    const session = await this.sessionManager.getSession(sessionId);
+    const session = await this._sessionManager.getSession(sessionId);
     if (!session) {
       throw new Error(`Workflow session ${sessionId} not found`);
     }
 
-    await this.sessionManager.completeSession(
+    await this._sessionManager.completeSession(
       sessionId,
       WorkflowStatus.CANCELLED
     );
 
     // Call the onComplete callback if provided
-    await this.config.onComplete?.(WorkflowStatus.CANCELLED, sessionId);
+    await this._config.onComplete?.(WorkflowStatus.CANCELLED, sessionId);
   }
 
   /**
    * Pauses a workflow execution
    */
   async pause(sessionId: string): Promise<void> {
-    const session = await this.sessionManager.getSession(sessionId);
+    const session = await this._sessionManager.getSession(sessionId);
     if (!session) {
       throw new Error(`Workflow session ${sessionId} not found`);
     }
 
-    await this.sessionManager.updateSession(sessionId, {
+    await this._sessionManager.updateSession(sessionId, {
       status: WorkflowStatus.PAUSED,
     });
   }
@@ -655,7 +655,7 @@ export class McpWorkflow<TPrevOutput = any> {
   async getSessionStatus(
     sessionId: string
   ): Promise<WorkflowSession | undefined> {
-    return this.sessionManager.getSession(sessionId);
+    return this._sessionManager.getSession(sessionId);
   }
 
   /**
@@ -738,17 +738,17 @@ export class McpWorkflow<TPrevOutput = any> {
    * Fails the workflow
    */
   private async _failWorkflow(sessionId: string, error: string): Promise<void> {
-    await this.sessionManager.completeSession(
+    await this._sessionManager.completeSession(
       sessionId,
       WorkflowStatus.FAILED,
       error
     );
 
     // Call the onFailure callback if provided
-    await this.config.onFailure?.(new Error(error), sessionId);
+    await this._config.onFailure?.(new Error(error), sessionId);
 
     // Call the onComplete callback if provided
-    await this.config.onComplete?.(WorkflowStatus.FAILED, sessionId);
+    await this._config.onComplete?.(WorkflowStatus.FAILED, sessionId);
   }
 
   /**
@@ -764,8 +764,8 @@ export class McpWorkflow<TPrevOutput = any> {
    * Logs an informational message to the server console and sends it to the client.
    */
   private _logInfo(message: string): void {
-    if (this.server) {
-      this.server.sendLoggingMessage({
+    if (this._server) {
+      this._server.sendLoggingMessage({
         level: "info",
         data: message,
       });
@@ -777,8 +777,8 @@ export class McpWorkflow<TPrevOutput = any> {
    * Logs an error message to the server console and sends it to the client.
    */
   private _logError(message: string): void {
-    if (this.server) {
-      this.server.sendLoggingMessage({
+    if (this._server) {
+      this._server.sendLoggingMessage({
         level: "error",
         data: message,
       });
@@ -792,8 +792,8 @@ export class McpWorkflow<TPrevOutput = any> {
   private _registerActivities(): void {
     for (const step of this._steps) {
       const activity = step.activity;
-      if (!this.activities.has(activity.name)) {
-        this.activities.set(activity.name, activity);
+      if (!this._activities.has(activity.name)) {
+        this._activities.set(activity.name, activity);
       }
     }
   }

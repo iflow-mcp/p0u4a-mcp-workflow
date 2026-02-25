@@ -8,18 +8,18 @@ import { randomUUID } from "node:crypto";
  * Uses a pluggable WorkflowStore for persistence.
  */
 export class WorkflowSessionManager {
-  private readonly store: WorkflowStore;
-  private readonly maxSessions: number;
-  private readonly sessionTTLMs: number;
+  private readonly _store: WorkflowStore;
+  private readonly _maxSessions: number;
+  private readonly _sessionTTLMs: number;
 
   constructor(options?: {
     maxSessions?: number;
     sessionTTLMs?: number;
     store?: WorkflowStore;
   }) {
-    this.maxSessions = options?.maxSessions || 1000;
-    this.sessionTTLMs = options?.sessionTTLMs || 3600000; // 1 hour default
-    this.store = options?.store || new InMemoryWorkflowStore();
+    this._maxSessions = options?.maxSessions || 1000;
+    this._sessionTTLMs = options?.sessionTTLMs || 3600000; // 1 hour default
+    this._store = options?.store || new InMemoryWorkflowStore();
   }
 
   /**
@@ -30,8 +30,8 @@ export class WorkflowSessionManager {
     totalSteps: number
   ): Promise<WorkflowSession> {
     // Clean up old sessions if we're at the limit
-    const stats = await this.store.getStats();
-    if (stats.total >= this.maxSessions) {
+    const stats = await this._store.getStats();
+    if (stats.total >= this._maxSessions) {
       await this.cleanup();
     }
 
@@ -49,14 +49,14 @@ export class WorkflowSessionManager {
     };
 
     // Create session in store
-    return this.store.createSession(session);
+    return this._store.createSession(session);
   }
 
   /**
    * Gets a session by ID
    */
   async getSession(sessionId: string): Promise<WorkflowSession | undefined> {
-    return this.store.getSession(sessionId);
+    return this._store.getSession(sessionId);
   }
 
   /**
@@ -66,21 +66,21 @@ export class WorkflowSessionManager {
     sessionId: string,
     updates: Partial<WorkflowSession>
   ): Promise<void> {
-    await this.store.updateSession(sessionId, updates);
+    await this._store.updateSession(sessionId, updates);
   }
 
   /**
    * Stores a value in the session memory
    */
   async setMemory(sessionId: string, key: string, value: any): Promise<void> {
-    await this.store.setMemory(sessionId, key, value);
+    await this._store.setMemory(sessionId, key, value);
   }
 
   /**
    * Gets a value from the session memory
    */
   async getMemory(sessionId: string, key: string): Promise<any> {
-    return this.store.getMemory(sessionId, key);
+    return this._store.getMemory(sessionId, key);
   }
 
   /**
@@ -95,7 +95,7 @@ export class WorkflowSessionManager {
     success: boolean,
     error?: string
   ): Promise<void> {
-    await this.store.recordStepExecution(
+    await this._store.recordStepExecution(
       sessionId,
       stepIndex,
       activityName,
@@ -115,7 +115,7 @@ export class WorkflowSessionManager {
     branchPattern: string | undefined,
     toolName: string
   ): Promise<void> {
-    await this.store.recordBranchDecision(
+    await this._store.recordBranchDecision(
       sessionId,
       stepIndex,
       branchPattern,
@@ -131,7 +131,7 @@ export class WorkflowSessionManager {
     status: WorkflowStatus,
     error?: string
   ): Promise<void> {
-    await this.store.updateSession(sessionId, {
+    await this._store.updateSession(sessionId, {
       status,
       completedAt: new Date(),
       error,
@@ -142,16 +142,16 @@ export class WorkflowSessionManager {
    * Deletes a session
    */
   async deleteSession(sessionId: string): Promise<void> {
-    await this.store.deleteSession(sessionId);
+    await this._store.deleteSession(sessionId);
   }
 
   /**
    * Cleans up old or completed sessions
    */
   async cleanup(): Promise<void> {
-    await this.store.cleanup({
-      maxAge: this.sessionTTLMs,
-      maxSessions: this.maxSessions,
+    await this._store.cleanup({
+      maxAge: this._sessionTTLMs,
+      maxSessions: this._maxSessions,
       statuses: [
         WorkflowStatus.COMPLETED,
         WorkflowStatus.FAILED,
@@ -166,7 +166,7 @@ export class WorkflowSessionManager {
   async getSessionsForWorkflow(
     workflowName: string
   ): Promise<WorkflowSession[]> {
-    return this.store.listSessions({ workflowName });
+    return this._store.listSessions({ workflowName });
   }
 
   /**
@@ -177,8 +177,8 @@ export class WorkflowSessionManager {
     byStatus: Record<WorkflowStatus, number>;
     byWorkflow: Record<string, number>;
   }> {
-    const storeStats = await this.store.getStats();
-    const sessions = await this.store.listSessions();
+    const storeStats = await this._store.getStats();
+    const sessions = await this._store.listSessions();
 
     const byWorkflow: Record<string, number> = {};
     for (const session of sessions) {
@@ -204,6 +204,6 @@ export class WorkflowSessionManager {
    * Closes the session manager and its underlying store
    */
   async close(): Promise<void> {
-    await this.store.close();
+    await this._store.close();
   }
 }
