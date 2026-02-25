@@ -37,11 +37,10 @@ describe("McpWorkflow", () => {
     workflow = new McpWorkflow(
       "test_workflow",
       "a test workflow",
-      {
-        steps: [{ activity: mockActivity }],
-      },
       sessionManager
     );
+
+    workflow.step(mockActivity);
 
     workflow.attachToServer(mockServer);
   });
