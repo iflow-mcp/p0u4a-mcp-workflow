@@ -12,6 +12,7 @@ import {
   ToolCallHint,
   ActivityResult,
   WorkflowStep,
+  ToolCallPriority,
 } from "./types.js";
 
 /**
@@ -264,13 +265,17 @@ export class McpWorkflow {
           toolName: `${this.name}_continue`,
           parameters: {},
           condition: "Continue to next step in workflow",
-          priority: 3, // Medium priority for default continuation
+          priority: ToolCallPriority.MEDIUM, // Medium priority for default continuation
         });
       }
     }
 
     // Priority sorted ascending
-    return suggestions.sort((a, b) => (a.priority || 3) - (b.priority || 3));
+    return suggestions.sort(
+      (a, b) =>
+        (a.priority || ToolCallPriority.MEDIUM) -
+        (b.priority || ToolCallPriority.MEDIUM)
+    );
   }
 
   private _buildBranchSuggestions(
@@ -295,7 +300,7 @@ export class McpWorkflow {
             ...parameters,
           },
           condition: branchConfig.description || `Branch: ${branchConfig.call}`,
-          priority: 0, // High priority for matched branch patterns
+          priority: ToolCallPriority.HIGH, // High priority for matched branch patterns
         });
       }
     }

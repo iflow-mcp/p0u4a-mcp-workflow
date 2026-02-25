@@ -116,6 +116,13 @@ export enum WorkflowStatus {
   CANCELLED = "cancelled",
 }
 
+/** Preset priority levels */
+export enum ToolCallPriority {
+  HIGH = 0,
+  MEDIUM = 3,
+  LOW = 5,
+}
+
 /**
  * Function-based branch configuration for cleaner conditional logic
  */
